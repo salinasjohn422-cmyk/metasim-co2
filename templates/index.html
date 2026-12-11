@@ -1,0 +1,74 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MetaSim CO₂</title>
+<style>
+body{font-family:Segoe UI,Arial,sans-serif;margin:0;background:#f3f6f9;color:#1d2b36}
+header{background:#0f4c75;color:#fff;padding:14px 24px}header h1{margin:0;font-size:22px}
+header p{margin:2px 0 0;font-size:13px;opacity:.85}
+nav{display:flex;gap:4px;padding:10px 24px 0;background:#dbe6ef}
+nav a{padding:9px 16px;text-decoration:none;color:#0f4c75;border-radius:6px 6px 0 0;font-size:14px}
+nav a.on{background:#fff;font-weight:600}
+main{padding:20px 24px;background:#fff;min-height:70vh}
+.sec{display:none}.sec.on{display:block}
+.g{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:10px;margin:10px 0}
+label{font-size:13px;display:flex;flex-direction:column;gap:3px}
+input,select{padding:6px;border:1px solid #b8c7d3;border-radius:4px}
+button{background:#1b7f5a;color:#fff;border:0;padding:9px 20px;border-radius:5px;cursor:pointer;margin-top:6px}
+table{border-collapse:collapse;margin:12px 0;font-size:13px}td,th{border:1px solid #cfd9e1;padding:5px 10px;text-align:right}
+th{background:#e8f0f6}.res{background:#eef7f2;border-left:4px solid #1b7f5a;padding:10px 14px;margin:12px 0}
+h3{margin:4px 0 6px;color:#0f4c75}img{max-width:100%}
+</style></head><body>
+<header><h1>MetaSim CO₂</h1><p>Equilibrio termodinámico y cinética de la hidrogenación de CO₂ a metanol</p></header>
+<nav>
+<a href="#" data-t="k" class="{{'on' if tab=='k'}}">1. Constantes K</a>
+<a href="#" data-t="eq" class="{{'on' if tab=='eq'}}">2. Equilibrio</a>
+<a href="#" data-t="cin" class="{{'on' if tab=='cin'}}">3. Reactor cinético</a>
+<a href="#" data-t="bal" class="{{'on' if tab=='bal'}}">4. Balance de átomos</a>
+</nav><main>
+{% macro alim() %}<h3>Alimentación (mol/s)</h3><div class="g">
+{% for e in esp %}<label>{{e}}<input name="F_{{e}}" value="{{s11.F[loop.index0]}}"></label>{% endfor %}</div>{% endmacro %}
+
+<section id="k" class="sec {{'on' if tab=='k'}}"><form method="post" action="/constantes">
+<h3>Constante de equilibrio de la síntesis</h3><div class="g">
+<label>T mínima (°C)<input name="Tmin" value="220"></label><label>T máxima (°C)<input name="Tmax" value="260"></label></div>
+<button>Calcular</button></form>
+{% if tab=='k' and r %}<table><tr><th>T (°C)</th><th>K₁ Mbatha (bar⁻²)</th><th>K₁ Graaf (bar⁻²)</th><th>K₂ RWGS</th></tr>
+{% for t in r.tabla %}<tr><td>{{t[0]}}</td><td>{{'%.3e'%t[1]}}</td><td>{{'%.3e'%t[2]}}</td><td>{{'%.5f'%t[3]}}</td></tr>{% endfor %}</table>
+<img src="data:image/png;base64,{{r.img}}">{% endif %}</section>
+
+<section id="eq" class="sec {{'on' if tab=='eq'}}"><form method="post" action="/equilibrio">
+<h3>Condiciones</h3><div class="g">
+<label>T (°C)<input name="T" value="{{s11.T}}"></label><label>P (bar)<input name="P" value="{{s11.P}}"></label>
+<label>Correlación K₁<select name="corr"><option value="mbatha">Mbatha</option><option value="graaf">Graaf</option></select></label>
+<label>Modelo de gas<select name="modelo"><option value="pr">Peng-Robinson</option><option value="ideal">Gas ideal</option></select></label>
+<label>Barrido P mín (bar)<input name="Pmin" value="50"></label><label>Barrido P máx (bar)<input name="Pmax" value="80"></label></div>
+{{alim()}}<button>Resolver equilibrio</button></form>
+{% if tab=='eq' and r %}<div class="res"><b>Conversión de CO₂: {{'%.2f'%r.X_CO2}} %</b> · K₁ = {{'%.3e'%r.K1}} bar⁻² · K₂ = {{'%.5f'%r.K2}} · residuo ln(Q/K) = {{'%.1e'%r.residuo}}</div>
+<table><tr><th>Especie</th><th>Entrada (mol/s)</th><th>Salida (mol/s)</th><th>y salida</th><th>φ</th></tr>
+{% for e in esp %}<tr><td>{{e}}</td><td>{{'%.2f'%r.F0[loop.index0]}}</td><td>{{'%.2f'%r.F[loop.index0]}}</td><td>{{'%.5f'%r.y[loop.index0]}}</td><td>{{'%.5f'%r.phi[loop.index0]}}</td></tr>{% endfor %}</table>
+<p>Cierre elemental C/H/O: {% for b in r.balance %}{{'%.1e'%b}} {% endfor %} mol átomos/s</p>
+<img src="data:image/png;base64,{{r.img}}">{% endif %}</section>
+
+<section id="cin" class="sec {{'on' if tab=='cin'}}"><form method="post" action="/cinetico">
+<h3>Reactor multitubular de lecho fijo (Nestler et al.)</h3><div class="g">
+<label>T entrada (°C)<input name="T" value="{{s11.T}}"></label><label>P entrada (bar)<input name="P" value="{{s11.P}}"></label>
+<label>T refrigerante (°C)<input name="Tc" value="250"></label><label>GHSV (h⁻¹)<input name="ghsv" value="6000"></label></div>
+{{alim()}}<button>Simular reactor</button></form>
+{% if tab=='cin' and r %}<div class="res"><b>CO₂ a metanol: {{'%.2f'%r.X_metanol}} % · CO₂ a CO: {{'%.2f'%r.X_CO}} %</b><br>
+T máx = {{'%.1f'%r.T_max}} °C en z = {{'%.2f'%r.z_max}} m · T salida = {{'%.1f'%r.T_salida}} °C · P salida = {{'%.2f'%r.P_salida}} bar ·
+Tubos = {{'%.0f'%r.tubos}} · STY = {{'%.3f'%r.STY}} t/(m³·h) · Q/K síntesis = {{'%.2f'%r.QK1}} · Q/K RWGS = {{'%.2f'%r.QK2}}</div>
+<img src="data:image/png;base64,{{r.img}}">{% endif %}</section>
+
+<section id="bal" class="sec {{'on' if tab=='bal'}}"><form method="post" action="/balance">
+<h3>Auditoría del balance elemental (C, H, O)</h3>
+<table><tr><th>Especie</th><th>Entrada (mol/s)</th><th>Salida (mol/s)</th></tr>
+{% set out=[1271.3,10019.2,155.6,1061.6,997.6] %}
+{% for e in esp %}<tr><td>{{e}}</td><td><input name="in_{{e}}" value="{{s11.F[loop.index0]}}"></td><td><input name="out_{{e}}" value="{{out[loop.index0]}}"></td></tr>{% endfor %}</table>
+<button>Auditar balance</button></form>
+{% if tab=='bal' and r %}<table><tr><th>Elemento</th><th>Entrada (mol átomos/s)</th><th>Residuo (mol átomos/s)</th><th>Residuo relativo (%)</th></tr>
+{% for z in r.zip %}<tr><td>{{z[0]}}</td><td>{{'%.4f'%z[1]}}</td><td>{{'%.4f'%z[2]}}</td><td>{{'%.5f'%z[3]}}</td></tr>{% endfor %}</table>{% endif %}</section>
+</main>
+<script>document.querySelectorAll('nav a').forEach(a=>a.onclick=e=>{e.preventDefault();
+document.querySelectorAll('nav a,.sec').forEach(x=>x.classList.remove('on'));a.classList.add('on');
+document.getElementById(a.dataset.t).classList.add('on')});</script>
+</body></html>
